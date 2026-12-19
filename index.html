@@ -213,7 +213,7 @@ function receiptLines(p){
   {t:"Served By : "+(p.by||"-"),nw:1},
   {t:"Served At : "+srv(p.t),nw:1},
   {qr:1},{divider:1},
-  {t:"Customer Care",a:"c"},{t:BRAND.care,a:"c",b:1}
+  {t:"Customer Care",a:"c"},{t:BRAND.care,a:"c",b:1,cn:1}
  ];
 }
 function rtext(p){
@@ -274,20 +274,24 @@ const RF=`@font-face{font-family:"Alice Mono";font-weight:400;font-display:block
 /* Receipt layout: 58 mm paper = 48 mm content (32 columns), 80 mm paper = 72 mm content (48 columns); each column is 1.5 mm. */
 function receiptPage(p,preview){
  const W=paperMM(),M=(W-rw()*1.5)/2;
- const rows=receiptLines(p).map(l=>{
+ const L=receiptLines(p),parts=L.map(l=>{
   if(l.qr){const sv=qrSvg(p),m=/viewBox="0 0 (\d+) \d+"/.exec(sv),n=m?+m[1]:0,mm=n>0&&n<80?n*Math.max(6,Math.round(29*8/n))/8:29;return `<div class="q" style="--qs:${mm}mm">${sv}</div>`}
   if(l.divider)return '<div class="dv">'+"-".repeat(80)+'</div>';
   if(l.k)return `<div class="ln hw">${esc(l.k.padEnd(9)+": "+l.v)}</div>`;
-  return `<div class="ln${l.a?" c":""}${l.h?" h":""}${l.nw?" nw":""}${l.b?" b":""}">${esc(l.t)}</div>`;
- }).join("\n");
- return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Receipt ${esc(p.no)}</title><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<div class="ln${l.a?" c":""}${l.h?" h":""}${l.nw?" nw":""}${l.b?" b":""}${l.cn?" care-num":""}">${esc(l.t)}</div>`;
+ });
+ /* Two unsplittable blocks: [header ... second rule] and [served by ... phone number]. If a printer's page is shorter than the receipt,
+    the page break can only fall between them, so no narrow line (the phone number) ever ends up alone on a page. */
+ const dv=L.map((l,i)=>l.divider?i:-1).filter(i=>i>=0),cut=dv.length>=2?dv[1]+1:0;
+ const rows=cut?'<div class="blk">'+parts.slice(0,cut).join("\n")+'</div>\n<div class="blk">'+parts.slice(cut).join("\n")+'</div>':parts.join("\n");
+ return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Receipt ${esc(p.no)}</title>
 <style>
 ${RF}
 @page{size:${W}mm auto;margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:#fff;color:#000;-webkit-text-size-adjust:none;text-size-adjust:none}
 body{font-family:"Alice Mono","DejaVu Sans Mono","Noto Sans Mono","Roboto Mono",Menlo,"Liberation Mono","Courier New",monospace;font-weight:400;font-size:2.49mm;line-height:1.5;-webkit-text-stroke:.1px #000;-webkit-print-color-adjust:exact;print-color-adjust:exact;width:${W}mm;margin:0 auto;padding:${preview?"3mm "+M+"mm":M+"mm"};background:#fff;color:#000}
-.ln{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.c{text-align:center}.h{font-size:2em;line-height:1.25;font-weight:400;-webkit-text-stroke:.15px #000;white-space:nowrap;margin:0 0 .5mm}.nw,.hw{white-space:pre-wrap;word-break:break-all;overflow-wrap:anywhere}.b{font-weight:700}
+.ln{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.c{text-align:center}.h{font-size:2em;line-height:1.25;font-weight:400;-webkit-text-stroke:.15px #000;white-space:nowrap;margin:0 0 .5mm}.nw,.hw{white-space:pre-wrap;word-break:break-all;overflow-wrap:anywhere}.b{font-weight:700}.blk{break-inside:avoid;page-break-inside:avoid}.care-num{font-size:2.49mm;font-weight:700;line-height:1.5;letter-spacing:0;word-spacing:0;white-space:nowrap;-webkit-text-size-adjust:none;text-size-adjust:none}
 .receipt-row{display:grid;grid-template-columns:9ch 2ch minmax(0,1fr);align-items:start}.receipt-row span:last-child{min-width:0;overflow-wrap:anywhere}
 .dv{white-space:nowrap;overflow:hidden;width:100%}
 .q{text-align:center;margin:4.1mm 0;line-height:0}.q svg{display:block;width:var(--qs,29mm);height:var(--qs,29mm);margin:0 auto;shape-rendering:crispEdges}
